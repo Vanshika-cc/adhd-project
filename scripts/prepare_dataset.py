@@ -4,43 +4,37 @@ import nibabel as nib
 from pathlib import Path
 import pickle
 
-def prepare_small_dataset(
+def prepare_dataset(
     pheno_file="phenos/KKI_phenotypic.csv",
     data_dir="data_downloaded/adhd200-preprocessed/KKI",
-    n_adhd=10,
-    n_control=10,
-    output_file="data/small_dataset.pkl"
+    n_adhd=16,
+    n_control=20,
+    output_file="data/medium_dataset.pkl"
 ):
     """
-    Prepare a small dataset for initial training.
+    Prepare KKI dataset for training with limited subjects.
     
     Args:
         pheno_file: Path to phenotypic CSV
         data_dir: Path to brain scans
-        n_adhd: Number of ADHD subjects
-        n_control: Number of control subjects
+        n_adhd: Number of ADHD subjects to load
+        n_control: Number of Control subjects to load
         output_file: Where to save the dataset
     """
     
-    print("🧠 PREPARING SMALL ADHD DATASET")
+    print("Loading KKI dataset (limited subjects for memory constraints)...")
     print("=" * 60)
     
     # Load phenotypic data
     df = pd.read_csv(pheno_file)
-    print(f"✅ Loaded {len(df)} subjects from phenotypic file")
+    print(f"Found {len(df)} subjects in phenotypic file")
     
     # Separate ADHD and Control
     adhd_subjects = df[df['DX'] == 1]['ScanDir ID'].values
     control_subjects = df[df['DX'] == 0]['ScanDir ID'].values
     
-    print(f"   ADHD available: {len(adhd_subjects)}")
-    print(f"   Control available: {len(control_subjects)}")
-    
-    # Select subset
-    selected_adhd = adhd_subjects[:n_adhd]
-    selected_control = control_subjects[:n_control]
-    
-    print(f"\n📊 Selected {n_adhd} ADHD + {n_control} Control subjects")
+    print(f"Available - ADHD: {len(adhd_subjects)}, Control: {len(control_subjects)}")
+    print(f"Loading - ADHD: {n_adhd}, Control: {n_control}")
     
     # Load brain scans
     data_dir = Path(data_dir)
@@ -48,46 +42,62 @@ def prepare_small_dataset(
     labels = []
     subject_ids = []
     
-    print("\n🔄 Loading brain scans...")
+    adhd_loaded = 0
+    control_loaded = 0
     
-    # Load ADHD subjects
-    for subject_id in selected_adhd:
+    # Load ADHD subjects (limited)
+    print("\nLoading ADHD subjects...")
+    for subject_id in adhd_subjects:
+        if adhd_loaded >= n_adhd:
+            break
+            
         img_path = data_dir / f"sub-{subject_id}" / f"normalized_resampled_128_sub-{subject_id}_T1_biascorr_brain.nii"
         
         if img_path.exists():
-            img = nib.load(str(img_path))
-            data = img.get_fdata()
-            
-            images.append(data)
-            labels.append(1)  # ADHD
-            subject_ids.append(subject_id)
-            print(f"   ✓ Loaded ADHD subject {subject_id}")
-        else:
-            print(f"   ✗ Missing: {subject_id}")
+            try:
+                img = nib.load(str(img_path))
+                data = img.get_fdata()
+                
+                images.append(data)
+                labels.append(1)
+                subject_ids.append(subject_id)
+                adhd_loaded += 1
+                print(f"  [{adhd_loaded}/{n_adhd}] Loaded ADHD subject {subject_id}")
+            except Exception as e:
+                print(f"  Error loading {subject_id}: {e}")
     
-    # Load Control subjects
-    for subject_id in selected_control:
+    # Load Control subjects (limited)
+    print("\nLoading Control subjects...")
+    for subject_id in control_subjects:
+        if control_loaded >= n_control:
+            break
+            
         img_path = data_dir / f"sub-{subject_id}" / f"normalized_resampled_128_sub-{subject_id}_T1_biascorr_brain.nii"
         
         if img_path.exists():
-            img = nib.load(str(img_path))
-            data = img.get_fdata()
-            
-            images.append(data)
-            labels.append(0)  # Control
-            subject_ids.append(subject_id)
-            print(f"   ✓ Loaded Control subject {subject_id}")
-        else:
-            print(f"   ✗ Missing: {subject_id}")
+            try:
+                img = nib.load(str(img_path))
+                data = img.get_fdata()
+                
+                images.append(data)
+                labels.append(0)
+                subject_ids.append(subject_id)
+                control_loaded += 1
+                print(f"  [{control_loaded}/{n_control}] Loaded Control subject {subject_id}")
+            except Exception as e:
+                print(f"  Error loading {subject_id}: {e}")
     
     # Convert to numpy arrays
     X = np.array(images)
     y = np.array(labels)
     
-    print(f"\n✅ Dataset prepared:")
-    print(f"   Shape: {X.shape}")
-    print(f"   Labels: {np.sum(y==1)} ADHD, {np.sum(y==0)} Control")
-    print(f"   Data range: [{X.min():.2f}, {X.max():.2f}]")
+    print(f"\n{'='*60}")
+    print("Dataset Summary:")
+    print(f"Total loaded: {len(X)} subjects")
+    print(f"  ADHD: {np.sum(y==1)}")
+    print(f"  Control: {np.sum(y==0)}")
+    print(f"Shape: {X.shape}")
+    print(f"Data range: [{X.min():.2f}, {X.max():.2f}]")
     
     # Save dataset
     Path(output_file).parent.mkdir(exist_ok=True)
@@ -104,15 +114,21 @@ def prepare_small_dataset(
     with open(output_file, 'wb') as f:
         pickle.dump(dataset, f)
     
-    print(f"\n💾 Saved dataset to: {output_file}")
-    print(f"   File size: {Path(output_file).stat().st_size / (1024*1024):.1f} MB")
+    print(f"\nSaved to: {output_file}")
+    print(f"File size: {Path(output_file).stat().st_size / (1024*1024):.1f} MB")
+    print("=" * 60)
+    print("\nMemory-safe dataset ready for training!")
     
     return X, y, subject_ids
 
 
 if __name__ == "__main__":
-    X, y, ids = prepare_small_dataset(
-        n_adhd=10,
-        n_control=10
+    X, y, ids = prepare_dataset(
+        pheno_file="phenos/KKI_phenotypic.csv",
+        data_dir="data_downloaded/adhd200-preprocessed/KKI",
+        n_adhd=16,
+        n_control=20,
+        output_file="data/medium_dataset.pkl"
     )
-    print("\n✅ Dataset ready for training!")
+    print("\nDataset ready!")
+    print("Run: python scripts/train_simple_cnn.py")
